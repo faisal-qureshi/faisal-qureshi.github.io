@@ -52,13 +52,10 @@ function frame(t){
 }
 function loop(t){if(vis&&!document.hidden)frame(t);raf=requestAnimationFrame(loop)}
 function start(){colors();size();if(reduce){frame(4200);return}raf=requestAnimationFrame(loop)}
-function pos(e){var b=c.getBoundingClientRect();px=e.clientX-b.left;py=e.clientY-b.top;pt=performance.now()/1000}
-var host=c.parentNode;
-host.style.touchAction='pan-y';
-host.addEventListener('pointermove',function(e){pos(e)},{passive:true});
-host.addEventListener('pointerdown',function(e){pin=true;pos(e);ripples.push({x:px,y:py,t:performance.now()/1000})},{passive:true});
-['pointerup','pointercancel'].forEach(function(n){host.addEventListener(n,function(){pin=false;pt=performance.now()/1000},{passive:true})});
-host.addEventListener('pointerleave',function(){pin=false;px=py=-1});
+window.EPPointer(c.parentNode,c,{
+ point:function(x2,y2,pressed){px=x2;py=y2;pt=performance.now()/1000;if(pressed){pin=true;ripples.push({x:px,y:py,t:pt})}},
+ lift:function(){pin=false;pt=performance.now()/1000},
+ release:function(){pin=false;px=py=-1}});
 window.addEventListener('resize',function(){size();if(reduce)frame(4200)});
 window.addEventListener('ep-theme',function(){colors();if(reduce)frame(4200)});
 window.addEventListener('scroll',function(){scroll=window.scrollY},{passive:true});

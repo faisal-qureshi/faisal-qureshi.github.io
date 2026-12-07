@@ -10,7 +10,7 @@ if(c==='yes'){load();return}
 if(c==='no')return;
 if(!cfg.banner){load();return}
 var b=document.createElement('div');b.className='consent';b.setAttribute('role','dialog');b.setAttribute('aria-label','Cookie choice');
-b.innerHTML='<span>This site would like to count visits with Google Analytics. Nothing else is tracked.</span><div><button class="yes">Allow</button><button class="no">No thanks</button></div>';
+b.innerHTML='<span>This site would like to count visits with Google Analytics.</span><div><button class="yes">Allow</button><button class="no">No thanks</button></div>';
 b.querySelector('.yes').onclick=function(){set('yes');b.remove();load()};
 b.querySelector('.no').onclick=function(){set('no');b.remove()};
 document.body.appendChild(b);

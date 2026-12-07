@@ -5,7 +5,7 @@
 var L=document.getElementById('list');if(!L)return;
 var items=[].slice.call(L.children),btns=[].slice.call(document.querySelectorAll('.vbtn')),sel=document.getElementById('vsel'),
  more=document.getElementById('morelink'),filt=document.getElementById('filt'),none=document.getElementById('none'),slide=document.getElementById('vslide'),views=document.getElementById('views'),
- sbtns=[].slice.call(document.querySelectorAll('.sbtn'));
+ sbtns=[].slice.call(document.querySelectorAll('.sorts .sbtn'));
 var SK={date:'data-d',title:'data-t',group:'data-g'},LIMIT=parseInt(L.getAttribute('data-limit'),10)||0,cur='all',q='',skey='date',sdir=-1;
 function place(b){if(!slide||!b||!b.offsetWidth)return;slide.style.width=b.offsetWidth+'px';slide.style.height=b.offsetHeight+'px';slide.style.transform='translate('+b.offsetLeft+'px,'+b.offsetTop+'px)'}
 function active(){return btns.filter(function(b){return b.getAttribute('data-view')===cur})[0]}

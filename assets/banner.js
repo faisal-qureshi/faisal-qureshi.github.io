@@ -329,9 +329,10 @@ function frame(ts){if(!run)return;requestAnimationFrame(frame);if(ts-last<FRAME)
  g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,0);g.setTransform(dpr,0,0,dpr,0,0);S.fr(t0,dt);if(ptr.on&&react)glow(ptr.x,ptr.y,60,P.ten,.1)}
 function start(){if(run||reduce||!vis)return;run=true;last=0;requestAnimationFrame(frame)}
 function still(){for(var i=0;i<40;i++){g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,0);g.setTransform(dpr,0,0,dpr,0,0);S.fr(3+i*.03,.03)}}
-function move(e){var r=cv.getBoundingClientRect();ptr.x=(e.clientX-r.left)*(W/r.width);ptr.y=(e.clientY-r.top)*(H/r.height);ptr.on=true}
-host.addEventListener('pointermove',move,{passive:true});host.addEventListener('pointerdown',move,{passive:true});
-host.addEventListener('pointerleave',function(){ptr.on=false});host.addEventListener('pointerup',function(){ptr.on=false});
+window.EPPointer(host,cv,{
+ point:function(x,y){var r=cv.getBoundingClientRect();ptr.x=x*(W/r.width);ptr.y=y*(H/r.height);ptr.on=true},
+ lift:function(){ptr.on=false},
+ release:function(){ptr.on=false}});
 build();if(reduce)still();else start();
 if('IntersectionObserver' in window)new IntersectionObserver(function(es){vis=es[0].isIntersecting;if(vis)start();else run=false}).observe(host);
 var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(function(){build();if(reduce)still()},180)});
