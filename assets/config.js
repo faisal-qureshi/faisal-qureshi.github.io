@@ -1,1 +1,1 @@
-window.EP_B={"scenes": ["night", "hills", "ocean", "mountains", "aurora", "rain", "fireflies", "skyline"], "colour_mode": "brand", "gold_light": true, "motion_speed": 1.0, "reaction": true, "reaction_strength": 1.0, "max_fps": 30};
+window.EP_B={"scenes": ["night", "hills", "ocean", "mountains", "aurora", "rain", "fireflies", "skyline"], "colour_mode": "brand", "gold_light": true, "motion_speed": 1.8, "reaction": true, "reaction_strength": 1.0, "max_fps": 30};

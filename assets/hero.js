@@ -1,64 +1,48 @@
 /* Ten voices agree and move as one. One stands apart and watches. It answers mouse and touch:
-   the ten follow the pointer together, the one never follows. */
+   the ten rush to the finger together, the one never follows. Loop, input and effects: stage.js. */
 (function(){
 var c=document.getElementById('hero-canvas');if(!c)return;
-var x=c.getContext('2d'),reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-var W,H,DPR,N=10,nodes=[],gold,ten,t0=0,vis=true,scroll=0,mobile=false,raf;
-var px=-1,py=-1,pin=false,pt=0;           /* pointer position, inside?, last time it moved */
-var hx,hy,fx,fy,vx=0,vy=0;                /* home of the ten, flock centre and its speed */
-var gx,gy,ex,ey;                          /* home of the eleventh and its drift */
-var R,ripples=[];
-function colors(){var s=getComputedStyle(document.documentElement);ten=s.getPropertyValue('--ten').trim();gold=s.getPropertyValue('--gold').trim()}
-function rgba(h,a){if(h.charAt(0)!=='#')return h;var n=parseInt(h.slice(1),16);return'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
-function size(){DPR=Math.min(window.devicePixelRatio||1,2);var b=c.getBoundingClientRect();W=b.width;H=b.height;c.width=W*DPR;c.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0);mobile=W<700;init()}
-function init(){
- hx=mobile?W*.5:W*.72;hy=mobile?H*.2:H*.42;R=Math.min(W,H)*(mobile?.2:.2);
+var N=10,nodes=[],gold,ten,light,scroll=0,W,H,hx,hy,fx,fy,vx=0,vy=0,gx,gy,ex=0,ey=0,R;
+function colors(){var s=getComputedStyle(document.documentElement);ten=s.getPropertyValue('--ten').trim();gold=s.getPropertyValue('--gold').trim();
+ light=document.documentElement.getAttribute('data-theme')!=='dark'}
+function resize(st){
+ W=st.W;H=st.H;var mobile=W<700;
+ hx=mobile?W*.5:W*.72;hy=mobile?H*.2:H*.42;R=Math.min(W,H)*.2;
  gx=mobile?W*.74:W*.56;gy=mobile?H*.43:H*.8;
  var art=document.getElementById('hero-art');if(art){var ar=art.getBoundingClientRect(),cb=c.getBoundingClientRect();hx=ar.left-cb.left+ar.width/2;hy=ar.top-cb.top+ar.height/2;R=ar.width*.5;gx=Math.min(W-24,hx+R*1.05);gy=hy+R*1.05}
  fx=hx;fy=hy;vx=vy=0;ex=ey=0;
- nodes=[];for(var i=0;i<N;i++){var a=i/N*Math.PI*2;nodes.push({a:a,k:.82+((i*37)%10)/28,x:hx+Math.cos(a)*R,y:hy+Math.sin(a)*R,r:3.4+((i*13)%5)*.5})}}
-function frame(t){
- var tt=t/1000,dt=Math.min(.05,tt-t0||.016);t0=tt;
+ nodes=[];for(var i=0;i<N;i++){var a=i/N*Math.PI*2;nodes.push({a:a,k:.82+((i*37)%10)/28,x:hx+Math.cos(a)*R,y:hy+Math.sin(a)*R,r:4+((i*13)%5)*.6})}}
+function draw(t,dt,st){
+ var x=st.g,p=st.ptr,k0=Math.min(1,p.k*st.react);
  x.clearRect(0,0,W,H);
- var calm=Math.min(1,scroll/Math.max(H,1)*1.6),amp=1-calm*.7;
- /* the ten: one body. It drifts toward the pointer if there is one, otherwise toward home. */
- var active=pin||(tt-pt<2.5&&px>=0),tx=active?px:hx,ty=active?py:hy;
- if(!active){tx+=Math.sin(tt*.35)*R*.25;ty+=Math.cos(tt*.28)*R*.15}
- var k=active?5:1.6;vx+=(tx-fx)*k*dt;vy+=(ty-fy)*k*dt;vx*=Math.pow(.02,dt);vy*=Math.pow(.02,dt);fx+=vx*dt*3;fy+=vy*dt*3;
- var sq=Math.min(1,Math.hypot(vx,vy)/400);                     /* flock stretches a little as it moves */
- var spin=tt*.22;
- nodes.forEach(function(n,i){
-  var a=n.a+spin,rr=R*n.k*(1+Math.sin(tt*.9)*.07*amp)*(1-sq*.2);   /* same breath for everyone: they agree */
+ var calm=Math.min(1,scroll/Math.max(H,1)*1.6),amp=1-calm*.5;
+ /* the ten: one body. It rushes to the finger if there is one, otherwise it roams round home. */
+ var tx=p.on?p.x:hx+Math.sin(t*.6)*R*.45,ty=p.on?p.y:hy+Math.cos(t*.47)*R*.3;
+ var k=p.on?14:2.6;vx+=(tx-fx)*k*dt;vy+=(ty-fy)*k*dt;vx*=Math.pow(.02,dt);vy*=Math.pow(.02,dt);fx+=vx*dt*3;fy+=vy*dt*3;
+ var sq=Math.min(1,Math.hypot(vx,vy)/400),spin=t*(.35+k0*.5),size=R*(1-k0*.55);   /* they close in round the finger */
+ nodes.forEach(function(n){
+  var a=n.a+spin,rr=size*n.k*(1+Math.sin(t*1.5)*.16*amp)*(1-sq*.2);   /* same breath for everyone: they agree */
   var tx2=fx+Math.cos(a)*rr+vx*.03*Math.cos(a+1),ty2=fy+Math.sin(a)*rr*.82+vy*.03;
   n.x+=(tx2-n.x)*Math.min(1,dt*7);n.y+=(ty2-n.y)*Math.min(1,dt*7)});
- /* agreeing lines: calm, steady, every voice tied to its neighbours */
+ /* agreeing lines: every voice tied to its neighbours, and to the finger */
  for(var i=0;i<N;i++)for(var j=i+1;j<N;j++){var A=nodes[i],B=nodes[j],d=Math.hypot(A.x-B.x,A.y-B.y),m=R*1.3;
-  if(d<m){x.strokeStyle=rgba(ten,(1-d/m)*.5*(.6+amp*.4));x.lineWidth=1;x.beginPath();x.moveTo(A.x,A.y);x.lineTo(B.x,B.y);x.stroke()}}
- nodes.forEach(function(n){var g=x.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r*5);g.addColorStop(0,rgba(ten,.45*amp+.1));g.addColorStop(1,rgba(ten,0));x.fillStyle=g;x.beginPath();x.arc(n.x,n.y,n.r*5,0,7);x.fill();x.fillStyle=rgba(ten,.95);x.beginPath();x.arc(n.x,n.y,n.r,0,7);x.fill()});
- /* the eleventh: apart. It leans away from the pointer and glows when the pointer comes near. It never follows. */
- var near=0,ox=0,oy=0;
- if(px>=0&&(pin||tt-pt<2.5)){var dx=gx-px,dy=gy-py,dd=Math.hypot(dx,dy)||1;near=Math.max(0,1-dd/260);ox=dx/dd*near*34;oy=dy/dd*near*34}
- ex+=(ox-ex)*Math.min(1,dt*3);ey+=(oy-ey)*Math.min(1,dt*3);
- var qx=gx+ex,qy=gy+ey+Math.sin(tt*.8)*3,pulse=(Math.sin(tt*1.1)+1)/2,hr=70+pulse*26+calm*40+near*30;
- var gl=x.createRadialGradient(qx,qy,0,qx,qy,hr*2.4);gl.addColorStop(0,rgba(gold,.42+near*.2));gl.addColorStop(.4,rgba(gold,.12));gl.addColorStop(1,rgba(gold,0));x.fillStyle=gl;x.beginPath();x.arc(qx,qy,hr*2.4,0,7);x.fill();
- x.strokeStyle=rgba(gold,.35-pulse*.15);x.lineWidth=1;x.beginPath();x.arc(qx,qy,hr*.55,0,7);x.stroke();
- x.strokeStyle=rgba(gold,.16);x.beginPath();x.arc(qx,qy,hr*.95,0,7);x.stroke();
- x.fillStyle=gold;x.beginPath();x.arc(qx,qy,9+near*3,0,7);x.fill();
- /* gaze: a faint thread toward the ten */
- x.strokeStyle=rgba(gold,.22);x.setLineDash([2,7]);x.beginPath();x.moveTo(qx,qy);x.lineTo(fx,fy+R*.1);x.stroke();x.setLineDash([]);
- /* ripples where you touch or click */
- ripples=ripples.filter(function(r){return tt-r.t<1.4});
- ripples.forEach(function(r){var p=(tt-r.t)/1.4;x.strokeStyle=rgba(ten,(1-p)*.6);x.lineWidth=1.5;x.beginPath();x.arc(r.x,r.y,10+p*120,0,7);x.stroke()});
-}
-function loop(t){if(vis&&!document.hidden)frame(t);raf=requestAnimationFrame(loop)}
-function start(){colors();size();if(reduce){frame(4200);return}raf=requestAnimationFrame(loop)}
-window.EPPointer(c.parentNode,c,{
- point:function(x2,y2,pressed){px=x2;py=y2;pt=performance.now()/1000;if(pressed){pin=true;ripples.push({x:px,y:py,t:pt})}},
- lift:function(){pin=false;pt=performance.now()/1000},
- release:function(){pin=false;px=py=-1}});
-window.addEventListener('resize',function(){size();if(reduce)frame(4200)});
-window.addEventListener('ep-theme',function(){colors();if(reduce)frame(4200)});
+  if(d<m){x.strokeStyle=st.rgba(ten,(1-d/m)*(.65+k0*.35)*(.6+amp*.4));x.lineWidth=1.3;x.beginPath();x.moveTo(A.x,A.y);x.lineTo(B.x,B.y);x.stroke()}}
+ if(k0>.05)nodes.forEach(function(n){x.strokeStyle=st.rgba(ten,.55*k0);x.lineWidth=1.2;x.beginPath();x.moveTo(n.x,n.y);x.lineTo(p.x,p.y);x.stroke()});
+ nodes.forEach(function(n){var r=n.r*(1+k0*.4);st.halo(n.x,n.y,r*6,ten,.5*amp+.15+k0*.2);x.fillStyle=ten;x.beginPath();x.arc(n.x,n.y,r,0,7);x.fill()});
+ /* the eleventh: apart. It leans away from the finger and flares when it comes near. It never follows. */
+ var near=st.near(gx,gy,320),ox=0,oy=0;
+ if(near){var dx=gx-p.x,dy=gy-p.y,dd=Math.hypot(dx,dy)||1;ox=dx/dd*near*70;oy=dy/dd*near*70}
+ ex+=(ox-ex)*Math.min(1,dt*4);ey+=(oy-ey)*Math.min(1,dt*4);
+ var qx=gx+ex+Math.sin(t*.7)*7,qy=gy+ey+Math.sin(t*1.1)*8,pulse=(Math.sin(t*1.9)+1)/2,hr=66+pulse*38+calm*40+near*45;
+ st.halo(qx,qy,hr*2.4,gold,.5+near*.3);
+ x.lineWidth=1.4;x.strokeStyle=st.rgba(gold,.6-pulse*.3);x.beginPath();x.arc(qx,qy,hr*.55,0,7);x.stroke();
+ x.strokeStyle=st.rgba(gold,.28);x.beginPath();x.arc(qx,qy,hr*.95,0,7);x.stroke();
+ x.fillStyle=gold;x.beginPath();x.arc(qx,qy,9+pulse*2+near*5,0,7);x.fill();
+ /* gaze: a thread toward the ten */
+ x.strokeStyle=st.rgba(gold,.4);x.setLineDash([2,7]);x.lineDashOffset=-t*18;x.beginPath();x.moveTo(qx,qy);x.lineTo(fx,fy+size*.1);x.stroke();x.setLineDash([])}
+colors();
+window.EPStage(c.parentNode,c,{resize:resize,draw:draw,theme:colors,
+ colors:function(){return[gold,ten]},light:function(){return light},
+ press:function(px,py){nodes.forEach(function(n){var d=Math.hypot(n.x-px,n.y-py)||1;n.x+=(n.x-px)/d*40;n.y+=(n.y-py)/d*40})}});
 window.addEventListener('scroll',function(){scroll=window.scrollY},{passive:true});
-if('IntersectionObserver' in window)new IntersectionObserver(function(e){vis=e[0].isIntersecting}).observe(c);
-start();
 })();
