@@ -18,6 +18,21 @@ if(mb&&mn){mb.addEventListener('click',function(){var o=mn.classList.toggle('ope
  function closeMenu(){mn.classList.remove('open');mb.setAttribute('aria-expanded',false)}
  d.addEventListener('keydown',function(e){if(e.key==='Escape'&&mn.classList.contains('open'))closeMenu()});
  d.addEventListener('click',function(e){if(mn.classList.contains('open')&&!mn.contains(e.target)&&!mb.contains(e.target))closeMenu()})}
+/* top bar drop-down ("Read"): opens on click or tap, and on hover with a mouse; Escape or a click outside closes it; arrow keys move; Tab leaves it */
+$$('.mgrp').forEach(function(g){var b=$('.mb',g),links=$$('.mdrop a',g),pinned=false,timer=null;
+ function open(o){g.classList.toggle('open',o);b.setAttribute('aria-expanded',o);if(!o)pinned=false}
+ function focusAt(i){if(links.length)links[(i+links.length)%links.length].focus()}
+ b.addEventListener('click',function(){var o=g.classList.contains('open');if(o&&!pinned){pinned=true}else open(!o)});
+ g.addEventListener('pointerenter',function(e){if(e.pointerType==='mouse'){clearTimeout(timer);open(true)}});
+ g.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'&&!pinned){timer=setTimeout(function(){open(false)},180)}});
+ g.addEventListener('keydown',function(e){var i=links.indexOf(d.activeElement),k=e.key;
+  if(k==='Escape'&&g.classList.contains('open')){open(false);b.focus();e.preventDefault()}
+  else if(k==='ArrowDown'){open(true);focusAt(i<0?0:i+1);e.preventDefault()}
+  else if(k==='ArrowUp'&&i>=0){focusAt(i-1);e.preventDefault()}
+  else if(k==='Home'&&i>=0){focusAt(0);e.preventDefault()}else if(k==='End'&&i>=0){focusAt(-1);e.preventDefault()}});
+ g.addEventListener('focusout',function(e){if(!g.contains(e.relatedTarget))open(false)});
+ d.addEventListener('click',function(e){if(!g.contains(e.target))open(false)});
+ window.addEventListener('resize',function(){open(false)})});
 /* share option: links built from the page's own address; copy link with visible and spoken feedback */
 $$('.share').forEach(function(b){var title=b.getAttribute('data-title'),fb=b.getAttribute('data-url'),cb=b.querySelector('[data-copy]'),st=b.querySelector('.stt');
  function here(){return location.protocol==='file:'?fb:location.href.split('#')[0].split('?')[0]}
@@ -54,7 +69,7 @@ function rx(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function loadData(cb){if(data){cb();return}
  if(window.EP_SEARCH){data=window.EP_SEARCH;cb();return}
  if(loading)return;loading=true;sl.innerHTML='<li class="none">Loading search…</li>';
- var s=d.createElement('script');s.src=ROOT+'assets/search-data.js';
+ var s=d.createElement('script');s.src=ROOT+'assets/search-data.js?v='+(document.body.getAttribute('data-v')||'');
  s.onload=function(){data=window.EP_SEARCH||[];loading=false;cb()};
  s.onerror=function(){loading=false;sl.innerHTML='<li class="none">Search could not load. Try again.</li>'};d.head.appendChild(s)}
 function snip(b){if(!b||!Q.length)return '';var lo=b.toLowerCase(),at=-1;
@@ -70,7 +85,7 @@ function run(q){var all=data||[];var qn=norm(q).trim();Q=q.toLowerCase().split(/
   return{it:it,s:s}}).filter(function(x){return x.s>0}).sort(function(a,b){return b.s-a.s}).slice(0,12).map(function(x){return x.it})}
 function draw(){if(!res.length){sl.innerHTML='<li class="none">Nothing found. Try another word.</li>';return}
  sl.innerHTML=res.map(function(it,i){var sn=snip(it.b);return'<li><a href="'+ROOT+it.u+'" class="'+(i===sel?'sel':'')+'"><b>'+esc(it.t)+'</b><span>'+esc(it.s||'')+'</span>'+(sn?'<em>'+sn+'</em>':'')+'</a></li>'}).join('')}
-function openS(){if(!so)return;so.classList.add('open');si.value='';sel=-1;d.body.style.overflow='hidden';loadData(function(){run('');draw()});setTimeout(function(){si.focus()},30)}
+function openS(){if(!so)return;so.classList.add('open');si.value='';sel=-1;d.body.style.overflow='hidden';loadData(function(){run(si.value);draw()});setTimeout(function(){si.focus()},30)}
 function closeS(){if(!so)return;so.classList.remove('open');d.body.style.overflow='';if(location.hash==='#search')history.replaceState(null,'',location.pathname+location.search)}
 $$('[data-search]').forEach(function(b){b.addEventListener('click',openS)});
 if(so){so.addEventListener('click',function(e){if(e.target===so)closeS()});

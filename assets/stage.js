@@ -1,23 +1,52 @@
 /* The one shared base for every animated canvas (home hero, photo header, page banners). It owns:
    sizing, the frame loop (paused off-screen and on a hidden tab), reduced motion, mouse and touch,
-   and the effects the visitor sees: drifting sparks that rush to the finger, a ripple and burst on every
-   tap, and a glow that follows a drag. A scene only draws itself.
+   and the effects the visitor sees. Under a moving pointer these are quiet on purpose: fine motes of dust that
+   catch the light and drift a little toward it, and a soft pool of light that follows with a delay.
+   A click or tap draws every moving particle gracefully into that spot and lets it go again.
+   A scene only draws itself.
 
    EPStage(host, canvas, scene) with scene = {
      resize(stage)      the size changed: set up again (stage.W, stage.H, stage.dpr)
      draw(t, dt, stage) draw one frame (the context transform is already set to CSS pixels)
      colors()           [accent, second]: the effect colours
      light()            true when the background is light
-     press(x, y)        optional: a tap or click
+     spot(x, y, stage)  optional: where a click or tap there should gather ({x, y}), when something covers the canvas
      theme()            optional: the light/dark button was used }
 
-   Helpers for scenes: stage.pull(point, i, force) gathers a point round the finger, stage.near(x, y, r) says
-   how close the finger is (0..1), stage.warp(x, y) bends a background dot toward it, stage.rgba(colour, alpha).
+   Helpers for scenes: stage.pull(point, i, force) lets a point lean toward the finger, stage.near(x, y, r) says
+   how close the finger is (0..1), stage.rgba(colour, alpha).
+   EVERY MOVING PARTICLE is drawn where one of these says, so that a click or tap reaches it:
+     stage.gathered(x, y, particle)     -> {x, y, n}: where to draw it now (n = 0..1, how far it is drawn in)
+     stage.gathered(x, y, null, i)      the same for one of the ten (i = 0..9): they meet as a ring of ten
+     stage.warp(x, y, particle)         for a background dot: also bends it toward a hovering pointer
+   They change only where a thing is drawn, never where it is, so everything flows back onto its own path.
    Settings (banner.yaml): motion_speed, reaction, reaction_strength, max_fps.
    All listeners are passive and nothing is prevented, so scrolling and pinch-zoom work as before. */
 window.EPStage = (function () {
   'use strict';
-  var TAU = Math.PI * 2, LINGER = 1600, RIPPLE = 0.9;
+  var TAU = Math.PI * 2, LINGER = 900;
+  var CONTROLS = 'a,button,input,select,textarea,label,summary,audio,video';   /* a click on these is theirs, not ours */
+  /* the gathering: seconds to arrive, to the start of leaving, to be back; and its size in CSS pixels */
+  var DRAW_IN = 0.95, HOLD = 1.5, LET_GO = 2.1, STAGGER = 0.3, MOST = 4, SPOT = 46, RING = 26, SWIRL = 1.15;
+  var TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (i) { return { a: i * TAU / 10, r: RING, d: i * 0.018, spin: 0.9 }; });
+
+  function ease(a) { a = a < 0 ? 0 : a > 1 ? 1 : a; return a * a * a * (a * (a * 6 - 15) + 10); }
+
+  /* one click or tap */
+  function Gather(x, y, born) { this.x = x; this.y = y; this.born = born; this.release = born + HOLD; }
+  Gather.prototype.share = function (now, delay) {                 /* 0 = free, 1 = at the spot */
+    return ease((now - this.born - delay) / DRAW_IN) * (1 - ease((now - this.release - delay) / LET_GO));
+  };
+  Gather.prototype.over = function (now) { return now > this.release + STAGGER + LET_GO; };
+  Gather.prototype.move = function (at, slot, now, z) {            /* a spiral in to its own place round the spot */
+    var k = this.share(now, slot.d);
+    if (k <= 0) return;
+    var a = SWIRL * Math.sin(Math.PI * k), c = Math.cos(a), s = Math.sin(a), dx = at.x - this.x, dy = at.y - this.y,
+      turn = slot.a + (now - this.born) * slot.spin, r = slot.r * z;
+    at.x = this.x + (dx * c - dy * s) * (1 - k) + Math.cos(turn) * r * k;
+    at.y = this.y + (dx * s + dy * c) * (1 - k) + Math.sin(turn) * r * k;
+    at.n = Math.max(at.n, k);
+  };
 
   function Stage(host, canvas, scene) {
     var cf = window.EP_B || {};
@@ -28,7 +57,7 @@ window.EPStage = (function () {
     this.frameMs = 1000 / (cf.max_fps || 30);
     this.ptr = { x: 0, y: 0, on: false, k: 0, gx: 0, gy: 0 };   /* k: how strongly the finger is felt, eased 0..1 */
     this.W = this.H = 0; this.t = 0; this.clock = 0; this.last = 0; this.running = false; this.visible = true;
-    this.motes = []; this.sparks = []; this.ripples = []; this.trail = []; this.cache = {};
+    this.motes = []; this.gathers = []; this.cache = {};
     this.listen();
     this.fit();
   }
@@ -40,7 +69,7 @@ window.EPStage = (function () {
     var b = this.canvas.getBoundingClientRect(), W = Math.round(b.width), H = Math.round(b.height);
     if (!W || !H || (W === this.W && H === this.H)) return;      /* a phone's moving address bar must not restart the scene */
     this.W = W; this.H = H; this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.z = Math.max(1, Math.min(1.7, W / 700));               /* effects grow with a wide canvas */
+    this.z = Math.max(1, Math.min(1.35, W / 800));              /* effects grow a little with a wide canvas */
     this.canvas.width = W * this.dpr; this.canvas.height = H * this.dpr;
     this.seedMotes(); this.scene.resize(this);
     if (this.still) this.drawStill();
@@ -73,25 +102,29 @@ window.EPStage = (function () {
      cancels pointer events as soon as the page starts to scroll ----- */
   P.listen = function () {
     var self = this, host = this.host, timer, passive = { passive: true };
-    function at(p, pressed) {
+    function spot(p) { var b = self.canvas.getBoundingClientRect(); return { x: p.clientX - b.left, y: p.clientY - b.top }; }
+    function at(p) {
       if (!self.react) return;
       clearTimeout(timer);
-      var b = self.canvas.getBoundingClientRect(), s = self.ptr, x = p.clientX - b.left, y = p.clientY - b.top;
-      if (!s.on) { s.gx = x; s.gy = y; }
-      s.x = x; s.y = y; s.on = true;
-      self.trail.push({ x: x, y: y, t: self.clock });
-      if (self.trail.length > 24) self.trail.shift();
-      if (pressed) self.tap(x, y);
+      var s = self.ptr, q = spot(p);
+      if (!s.on) { s.gx = q.x; s.gy = q.y; }
+      s.x = q.x; s.y = q.y; s.on = true;
     }
     function release(wait) { clearTimeout(timer); timer = setTimeout(function () { self.ptr.on = false; }, wait); }
     function mouse(type, fn) { host.addEventListener(type, function (e) { if (e.pointerType !== 'touch') fn(e); }, passive); }
     if (!this.still) {
-      mouse('pointermove', function (e) { at(e, false); });
-      mouse('pointerdown', function (e) { at(e, true); });
+      mouse('pointermove', at);
+      mouse('pointerdown', at);
       mouse('pointerleave', function () { release(0); });
-      host.addEventListener('touchstart', function (e) { at(e.touches[0], true); }, passive);
-      host.addEventListener('touchmove', function (e) { at(e.touches[0], false); }, passive);
+      host.addEventListener('touchstart', function (e) { at(e.touches[0]); }, passive);
+      host.addEventListener('touchmove', function (e) { at(e.touches[0]); }, passive);
       ['touchend', 'touchcancel'].forEach(function (n) { host.addEventListener(n, function () { release(LINGER); }, passive); });
+      /* "click" is a click or a real tap: a finger that scrolls the page never sends it */
+      host.addEventListener('click', function (e) {
+        if (!self.react || (e.target.closest && e.target.closest(CONTROLS)) || String(window.getSelection())) return;
+        var q = spot(e);
+        self.tap(q.x, q.y);
+      }, passive);
     }
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(function (e) { self.visible = e[0].isIntersecting; if (self.visible) self.start(); else self.stop(); }).observe(host);
@@ -102,33 +135,41 @@ window.EPStage = (function () {
     window.addEventListener('ep-theme', function () { if (self.scene.theme) self.scene.theme(); if (self.still) self.drawStill(); });
   };
   P.tap = function (x, y) {
-    this.ripples.push({ x: x, y: y, t: this.clock });
-    for (var i = 0; i < 26; i++) {
-      var a = i / 26 * TAU + Math.random() * 0.2, v = 170 + Math.random() * 230;
-      this.sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a: 1, c: i % 2 });
-    }
-    if (this.scene.press) this.scene.press(x, y);
+    var now = this.clock, to = this.scene.spot ? this.scene.spot(x, y, this) : { x: x, y: y };
+    if (this.gathers.length >= MOST) return;
+    this.gathers.forEach(function (g) { g.release = Math.min(g.release, now); });   /* the earlier spot lets go */
+    this.gathers.push(new Gather(to.x, to.y, now));
   };
-  P.feel = function (dt) {
+  P.feel = function (dt) {                                       /* everything arrives and leaves slowly */
     var s = this.ptr;
-    s.k += ((s.on ? 1 : 0) - s.k) * Math.min(1, dt * (s.on ? 12 : 2.5));
-    s.gx += (s.x - s.gx) * Math.min(1, dt * 14); s.gy += (s.y - s.gy) * Math.min(1, dt * 14);
+    s.k += ((s.on ? 1 : 0) - s.k) * Math.min(1, dt * (s.on ? 2.2 : 1.4));
+    s.gx += (s.x - s.gx) * Math.min(1, dt * 4); s.gy += (s.y - s.gy) * Math.min(1, dt * 4);
   };
 
   /* ----- helpers for scenes ----- */
   P.near = function (x, y, r) {
     var s = this.ptr;
-    return s.k < 0.01 ? 0 : Math.max(0, 1 - Math.hypot(x - s.x, y - s.y) / r) * s.k * Math.min(1, this.react);
+    return s.k < 0.01 ? 0 : Math.max(0, 1 - Math.hypot(x - s.gx, y - s.gy) / r) * s.k * Math.min(1, this.react);
   };
-  P.warp = function (x, y) {
-    var n = this.near(x, y, 170), s = this.ptr;
-    return { x: x + (s.x - x) * n * 0.7, y: y + (s.y - y) * n * 0.7, n: n };
+  P.gathered = function (x, y, particle, ten) {
+    var at = { x: x, y: y, n: 0 }, now = this.clock, z = this.z;
+    if (!this.gathers.length) return at;
+    var slot = ten != null ? TEN[ten % 10] : particle.slot || (particle.slot = {
+      a: Math.random() * TAU, r: 4 + Math.sqrt(Math.random()) * SPOT, d: Math.random() * STAGGER, spin: 0.3 + Math.random() * 0.9 });
+    this.gathers.forEach(function (g) { g.move(at, slot, now, z); });
+    return at;
+  };
+  P.warp = function (x, y, particle) {
+    var n = this.near(x, y, 150), s = this.ptr;
+    var at = this.gathered(x + (s.gx - x) * n * 0.18, y + (s.gy - y) * n * 0.18, particle);
+    at.n = Math.max(n * 0.45, at.n * 0.35);                      /* how much brighter to draw it */
+    return at;
   };
   P.pull = function (p, i, force) {
     var s = this.ptr, k = s.k * this.react * (force == null ? 1 : force);
     if (k < 0.01) return;
-    var a = i * TAU / 10 + this.clock * 2.4, r = (30 + (i % 2) * 18) * this.z, step = Math.min(0.5, 0.16 * k);
-    p.x += (s.x + Math.cos(a) * r - p.x) * step; p.y += (s.y + Math.sin(a) * r - p.y) * step;
+    var a = i * TAU / 10 + this.clock * 0.25, r = (60 + (i % 3) * 16) * this.z, step = Math.min(0.2, 0.025 * k);
+    p.x += (s.gx + Math.cos(a) * r - p.x) * step; p.y += (s.gy + Math.sin(a) * r - p.y) * step;
   };
   P.rgba = function (colour, alpha) {
     var rgb = this.cache[colour];
@@ -149,71 +190,43 @@ window.EPStage = (function () {
 
   /* ----- the shared effects, drawn over the scene ----- */
   P.seedMotes = function () {
-    var n = Math.max(20, Math.min(46, Math.round(this.W * this.H / 9000)));
+    var n = Math.max(14, Math.min(34, Math.round(this.W * this.H / 13000)));
     this.motes = [];
     for (var i = 0; i < n; i++) {
       this.motes.push({ x: Math.random() * this.W, y: Math.random() * this.H, vx: 0, vy: 0,
-        ph: Math.random() * TAU, v: 22 + Math.random() * 34, r: 1.1 + Math.random() * 1.5, c: i % 2 });
+        ph: Math.random() * TAU, v: 5 + Math.random() * 10, r: 0.6 + Math.random() * 1.1, c: i % 2 });
     }
   };
   P.effects = function (dt) {
     var g = this.g, s = this.ptr, col = this.scene.colors(), light = this.scene.light(), self = this;
-    var z = this.z, W = this.W, H = this.H, k = s.k * Math.min(1.5, this.react), now = this.clock;
+    var z = this.z, W = this.W, H = this.H, k = s.k * Math.min(1, this.react), now = this.clock;
     g.save();
-    g.lineCap = 'round';
     if (!light) g.globalCompositeOperation = 'lighter';
-    if (k > 0.01) this.halo(s.gx, s.gy, 120 * z, col[0], 0.62 * Math.min(1, k));
-    /* the trail of a drag */
-    this.trail = this.trail.filter(function (p) { return now - p.t < 0.5; });
-    for (var i = 1; i < this.trail.length; i++) {
-      var a = this.trail[i - 1], b = this.trail[i], f = 1 - (now - b.t) / 0.5;
-      g.strokeStyle = this.rgba(col[0], 0.75 * f); g.lineWidth = (2 + 12 * f) * z;
-      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-    }
-    /* sparks: always drifting; when the finger is down they rush in and swirl round it */
-    this.motes.forEach(function (m, i) {
-      var wx = Math.cos(now * 0.7 * self.speed + m.ph) * m.v, wy = Math.sin(now * 0.9 * self.speed + m.ph * 1.7) * m.v;
-      var ax = (wx - m.vx) * 2, ay = (wy - m.vy) * 2;
-      if (k > 0.01) {
-        var ang = m.ph + now * (2.2 + (i % 3) * 0.6), rad = (20 + (i % 6) * 11) * z;
-        ax += ((s.x + Math.cos(ang) * rad - m.x) * 34 - m.vx * 7) * k;
-        ay += ((s.y + Math.sin(ang) * rad - m.y) * 34 - m.vy * 7) * k;
+    if (k > 0.01) this.halo(s.gx, s.gy, 170 * z, col[0], 0.13 * k);
+    this.motes.forEach(function (m) {
+      var wx = Math.cos(now * 0.22 * self.speed + m.ph) * m.v, wy = Math.sin(now * 0.3 * self.speed + m.ph * 1.7) * m.v;
+      var n = self.near(m.x, m.y, 190 * z);
+      m.vx += ((wx - m.vx) * 1.2 + (s.gx - m.x) * 0.35 * n) * dt;
+      m.vy += ((wy - m.vy) * 1.2 + (s.gy - m.y) * 0.35 * n) * dt;
+      m.x += m.vx * dt; m.y += m.vy * dt;
+      if (m.x < -10) m.x = W + 10; if (m.x > W + 10) m.x = -10; if (m.y < -10) m.y = H + 10; if (m.y > H + 10) m.y = -10;
+      var q = self.gathered(m.x, m.y, m), lit = Math.max(n, q.n);
+      var c = col[m.c], alpha = 0.24 + 0.14 * Math.sin(now * 1.1 + m.ph) + 0.55 * lit, r = m.r * (1 + 0.6 * lit) * z;
+      /* on its way it leaves a hair of light behind (not across the canvas when it wraps round an edge) */
+      if (q.n > 0.01 && m.last && Math.hypot(q.x - m.last.x, q.y - m.last.y) < 80) {
+        g.strokeStyle = self.rgba(c, 0.5 * q.n); g.lineWidth = r * 1.1; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(m.last.x, m.last.y); g.lineTo(q.x, q.y); g.stroke();
       }
-      m.vx += ax * dt; m.vy += ay * dt; m.x += m.vx * dt; m.y += m.vy * dt;
-      if (k < 0.01) { if (m.x < -10) m.x = W + 10; if (m.x > W + 10) m.x = -10; if (m.y < -10) m.y = H + 10; if (m.y > H + 10) m.y = -10; }
-      var c = col[m.c], r = m.r * (1 + 0.8 * Math.min(1, k)) * z;
-      g.strokeStyle = self.rgba(c, 0.4 + 0.45 * Math.min(1, k)); g.lineWidth = r * 1.3;
-      g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x - m.vx * 0.09, m.y - m.vy * 0.09); g.stroke();
-      g.fillStyle = self.rgba(c, 0.55 + 0.35 * Math.sin(now * 3 + m.ph) + k); g.beginPath(); g.arc(m.x, m.y, r, 0, TAU); g.fill();
+      m.last = q;
+      if (lit > 0.05) self.halo(q.x, q.y, r * 5, c, 0.22 * lit);
+      g.fillStyle = self.rgba(c, alpha); g.beginPath(); g.arc(q.x, q.y, r, 0, TAU); g.fill();
     });
-    /* burst */
-    for (i = this.sparks.length - 1; i >= 0; i--) {
-      var p = this.sparks[i];
-      p.a -= dt * 1.5; if (p.a <= 0) { this.sparks.splice(i, 1); continue; }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.12, dt); p.vy *= Math.pow(0.12, dt);
-      g.strokeStyle = this.rgba(col[p.c], p.a); g.lineWidth = 3 * z;
-      g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06); g.stroke();
-    }
-    /* ripples: a flash and three bright rings. A dark edge keeps them visible on pale skies, a white core on dark ones. */
-    this.ripples = this.ripples.filter(function (r) { return now - r.t < RIPPLE + 0.3; });
-    g.globalCompositeOperation = 'source-over';
-    this.ripples.forEach(function (r) {
-      var age = now - r.t;
-      if (age < 0.25) self.halo(r.x, r.y, 70 * z, light ? col[0] : '#ffffff', 0.85 * (1 - age / 0.25));
-      for (var n = 0; n < 3; n++) {
-        var q = (age - n * 0.13) / RIPPLE;
-        if (q < 0 || q > 1) continue;
-        var rad = (12 + (1 - Math.pow(1 - q, 2)) * 150) * z, al = Math.pow(1 - q, 0.7), w = (5 - n) * z;
-        [['#000000', w + 4, 0.22], [col[0], w + 1, 1], ['#ffffff', w * 0.35, 0.9]].forEach(function (l) {
-          g.strokeStyle = self.rgba(l[0], al * l[2]); g.lineWidth = l[1]; g.beginPath(); g.arc(r.x, r.y, rad, 0, TAU); g.stroke();
-        });
-      }
+    /* a breath of light at the spot while everything is there */
+    this.gathers = this.gathers.filter(function (a) { return !a.over(now); });
+    this.gathers.forEach(function (a) {
+      var k = a.share(now, STAGGER / 2);
+      if (k > 0.005) self.halo(a.x, a.y, (38 + 40 * k) * z, col[0], 0.24 * k);
     });
-    /* the bright point under the finger */
-    if (k > 0.05) {
-      g.fillStyle = this.rgba(light ? col[0] : '#ffffff', 0.95 * Math.min(1, k)); g.beginPath(); g.arc(s.gx, s.gy, 6 * z, 0, TAU); g.fill();
-      g.strokeStyle = this.rgba(col[0], 0.9 * Math.min(1, k)); g.lineWidth = 2.5; g.beginPath(); g.arc(s.gx, s.gy, (17 + Math.sin(now * 6) * 3) * z, 0, TAU); g.stroke();
-    }
     g.restore();
   };
 
