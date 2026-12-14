@@ -9,9 +9,10 @@ var tb=$('#theme');
 function applyTheme(t){r.setAttribute('data-theme',t);var m=$('meta[name=theme-color]');if(m)m.setAttribute('content',t==='light'?'#f6f1e7':'#0a0e18')}
 if(tb)tb.addEventListener('click',function(){var t=r.getAttribute('data-theme')==='light'?'dark':'light';applyTheme(t);set('ep-theme',t);window.dispatchEvent(new Event('ep-theme'))});
 /* text size */
-var fb=$('#fsize'),sizes=[1,1.12,1.25],fi=parseInt(get('ep-fs')||'0',10)||0;
-function applyFs(){r.style.setProperty('--fs',sizes[fi])}applyFs();
-if(fb)fb.addEventListener('click',function(){fi=(fi+1)%sizes.length;set('ep-fs',fi);applyFs()});
+/* every [data-fsize] button (top bar, phone menu) steps through the sizes; [data-fsize-name] says which one is on */
+var sizes=[1,1.12,1.25],names=['Normal','Large','Largest'],fi=parseInt(get('ep-fs')||'0',10)||0;if(!sizes[fi])fi=0;
+function applyFs(){r.style.setProperty('--fs',sizes[fi]);$$('[data-fsize-name]').forEach(function(n){n.textContent=names[fi]})}applyFs();
+$$('[data-fsize]').forEach(function(b){b.addEventListener('click',function(){fi=(fi+1)%sizes.length;set('ep-fs',fi);applyFs()})});
 /* mobile menu */
 var mb=$('#menu'),mn=$('#mnav');
 if(mb&&mn){mb.addEventListener('click',function(){var o=mn.classList.toggle('open');mb.setAttribute('aria-expanded',o)});
