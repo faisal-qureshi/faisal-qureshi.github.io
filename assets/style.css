@@ -617,3 +617,36 @@ a.more-btn svg{display:inline-block;width:15px;height:15px;stroke:currentColor;f
 .vtile .vt-go{width:100%;justify-content:center;padding:.8em 1em;font-size:.92em;white-space:normal;text-align:center;line-height:1.25}
 .vtile .vt-go:hover{transform:none;filter:brightness(1.08);box-shadow:0 10px 26px -8px var(--gold)}
 @media (prefers-reduced-motion:reduce){.vtile{transition:none;transform:none}}
+
+/* ---------- PICTURE GALLERY (gallery.py, gallery.js). Without the script: a plain list of pictures with captions. ---------- */
+.gal{--gal-stage-h:min(68vh,560px);--gal-thumb:64px;--gal-btn-h:42px;--gal-gap:.6rem;margin:2.2em 0;border-radius:var(--r);outline-offset:4px}
+.gal [hidden]{display:none!important}
+.gal-list{list-style:none;margin:0;padding:0;display:grid;gap:1.4rem}
+.prose .gal figure{margin:0}
+.gal figcaption{font:400 .92rem/1.5 var(--sans);color:var(--muted);text-align:center;margin-top:.6rem}
+.gal.on .gal-list{display:block}
+.gal.on .gal-item{display:none}
+.gal.on .gal-item.cur{display:block}
+.gal.on .gal-item img{width:100%;height:var(--gal-stage-h);object-fit:contain;background:var(--surface);cursor:zoom-in;touch-action:pan-y;user-select:none;-webkit-user-drag:none}
+.gal-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--gal-gap);margin-top:.8rem}
+.gal-bar .gal-count{flex:1;text-align:center;font:600 .88rem/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gal-btn{appearance:none;display:inline-flex;align-items:center;gap:.45rem;height:var(--gal-btn-h);padding:0 1rem;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--text);font:600 .9rem/1 var(--sans);cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s,transform .2s}
+.gal-btn:hover{background:var(--gold-soft);border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+.gal-btn:active{transform:translateY(1px)}
+.gal-btn svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gal-thumbs{display:flex;gap:var(--gal-gap);overflow-x:auto;padding:.7rem .15rem .3rem;scrollbar-width:thin;overscroll-behavior-x:contain}
+.gal-th{appearance:none;flex:none;padding:0;width:var(--gal-thumb);height:var(--gal-thumb);border-radius:var(--r-sm);border:2px solid transparent;background:var(--surface);cursor:pointer;overflow:hidden;opacity:.62;transition:opacity .2s,border-color .2s}
+.gal-th:hover{opacity:1;border-color:var(--line2)}
+.gal-th[aria-current]{opacity:1;border-color:var(--gold)}
+.prose .gal-th img,.gal-th img{width:100%;height:100%;object-fit:cover;border:0;border-radius:0;margin:0;display:block}
+.gal-hint{margin:.4rem 0 0;font:400 .82rem/1.4 var(--sans);color:var(--faint);text-align:center}
+.gal-box{width:min(96vw,1400px);max-width:none;max-height:96vh;padding:1rem;border:1px solid var(--line2);border-radius:var(--r);background:var(--bg);color:var(--text);box-sizing:border-box}
+.gal-box::backdrop{background:rgba(0,0,0,.82)}
+.gal-box figure{margin:0}
+.gal-box img{display:block;width:100%;height:min(78vh,1000px);object-fit:contain;border:0;touch-action:pan-y}
+.gal-box .gal-close{border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+@media (max-width:480px){.gal{--gal-stage-h:min(56vh,420px);--gal-thumb:52px;--gal-btn-h:40px}.gal-btn{padding:0 .75rem}.gal-btn span{display:none}.gal-box{padding:.6rem}}
+
+/* the number of posts on a section button (landing.yaml count_format) */
+.btn .n{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .45em;border-radius:999px;font:700 .78rem/1 var(--sans);background:var(--gold-soft);color:var(--gold);font-variant-numeric:tabular-nums}
+.btn.gold .n{background:color-mix(in srgb,var(--gold-ink) 18%,transparent);color:var(--gold-ink)}
